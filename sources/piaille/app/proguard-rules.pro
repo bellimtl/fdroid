@@ -1,0 +1,7 @@
+-dontobfuscate
+-keep class org.signal.libsignal.** { *; }
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-dontwarn org.webrtc.**
+-dontwarn okhttp3.**
+-dontwarn org.signal.**
