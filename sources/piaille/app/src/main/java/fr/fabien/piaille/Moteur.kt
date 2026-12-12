@@ -84,11 +84,14 @@ class Moteur(val ctx: Context, val base: Base, val rtcPermis: Boolean = true) {
         if (b != null) { lus(b); if (canal(b) == null) rtc.appeler(b) }
     }
 
-    private fun lus(b: String) {
-        if (!visible || base.contact(b)?.etat == DEMANDE) return
+    private fun lus(b: String, force: Boolean = false) {
+        if ((!visible && !force) || base.contact(b)?.etat == DEMANDE) return
         val ids = base.lireTout(b)
         if (ids.isNotEmpty()) { ids.chunked(50).forEach { expedier(b, JSONObject().put("t", "lu").put("ids", JSONArray(it))) }; change() }
     }
+
+    /** Lu depuis la notification (téléphone ou Android Auto) : marque lu ET prévient l'autre. */
+    fun marquerLu(b: String) = faire { lus(b, true) }
 
     // ---- liaisons directes ----
     fun canal(b: String): Canal? = canaux[b]?.lastOrNull { it.vivant }

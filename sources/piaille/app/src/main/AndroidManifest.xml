@@ -27,6 +27,7 @@
         android:label="Piaille"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Piaille">
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

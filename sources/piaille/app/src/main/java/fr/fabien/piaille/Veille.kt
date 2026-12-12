@@ -29,9 +29,10 @@ class Veille : Service() {
         m.demarrer()
         if (i?.action == "repondre") {
             val b = i.getStringExtra("boite"); val t = RemoteInput.getResultsFromIntent(i)?.getCharSequence("texte")?.toString()?.trim()
-            if (b != null && !t.isNullOrEmpty()) { m.ecrire(b, t); m.faire { m.base.lireTout(b) } }
+            if (b != null && !t.isNullOrEmpty()) { m.ecrire(b, t); m.marquerLu(b) }
             if (b != null) Notif.effacer(this, b)
         }
+        if (i?.action == "lu") i.getStringExtra("boite")?.let { m.marquerLu(it); Notif.effacer(this, it) }
         return START_STICKY
     }
 
@@ -70,12 +71,17 @@ object Notif {
             cache -> n.setContentTitle("Piaille").setContentText("Nouveau message")
             msg == null || c.etat == DEMANDE -> n.setContentTitle(c.nom).setContentText("veut t'écrire sur Piaille")
             else -> {
-                val lui = Person.Builder().setName(c.nom).build()
-                n.setStyle(Notification.MessagingStyle(Person.Builder().setName("Moi").build()).also { s ->
+                // Forme exigée par Android Auto : MessagingStyle + actions « Répondre » et « Lu » sans écran.
+                val lui = Person.Builder().setName(c.nom).setKey(c.boite).build()
+                n.setStyle(Notification.MessagingStyle(Person.Builder().setName("Moi").setKey("moi").build()).setConversationTitle(c.nom).setGroupConversation(false).also { s ->
                     (listOf(msg) + m.base.messages(c.boite, 6)).distinctBy { it.id }.filter { !it.moi && it.etat == 10 }.sortedBy { it.date }.forEach { s.addMessage(apercu(it), it.date, lui) }
                 })
                 val rep = PendingIntent.getForegroundService(ctx, c.boite.hashCode(), Intent(ctx, Veille::class.java).setAction("repondre").putExtra("boite", c.boite), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                n.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_notif), "Répondre", rep).addRemoteInput(RemoteInput.Builder("texte").setLabel("Message").build()).build())
+                n.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_notif), "Répondre", rep).addRemoteInput(RemoteInput.Builder("texte").setLabel("Message").build())
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).addExtras(sansEcran()).setAllowGeneratedReplies(true).build())
+                val lu = PendingIntent.getForegroundService(ctx, ("lu" + c.boite).hashCode(), Intent(ctx, Veille::class.java).setAction("lu").putExtra("boite", c.boite), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                n.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_notif), "Lu", lu)
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).addExtras(sansEcran()).build())
             }
         }
         ctx.getSystemService(NotificationManager::class.java).notify(c.boite, 2, n.build())
@@ -88,6 +94,9 @@ object Notif {
         ctx.getSystemService(NotificationManager::class.java).notify(c.boite, 3, Notification.Builder(ctx, "messages").setSmallIcon(R.drawable.ic_notif).setColor(0xFFF0643C.toInt()).setAutoCancel(true).setContentIntent(ouvrir)
             .setContentTitle(if (cache) "Piaille" else c.nom).setContentText("${if (cache) "Quelqu'un" else c.nom} te parle au talkie-walkie").build())
     }
+
+    /** Lu par Android Auto (via NotificationCompat) : l'action se fait sans ouvrir d'écran. */
+    private fun sansEcran() = android.os.Bundle().apply { putBoolean("android.support.action.showsUserInterface", false) }
 
     fun apercu(m: Message) = when (m.type) { "photo" -> "📷 Photo"; "voix" -> "🎤 Message vocal"; else -> m.corps }
 }
